@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10182b">
+<title>RAEON RUN — Endless Runner</title>
+<style>
+:root{color-scheme:dark;--cyan:#67f2ff;--pink:#ff547c;--glass:rgba(8,16,34,.68)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10182b;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#fff;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;padding:clamp(14px,3vw,28px);display:flex;justify-content:space-between;align-items:flex-start}
+.brand{font-size:12px;letter-spacing:.28em;font-weight:900;color:var(--cyan);text-shadow:0 0 18px #31d5ff}
+.scorebox{display:flex;gap:10px}.stat{min-width:82px;padding:9px 13px;border:1px solid #ffffff26;border-radius:13px;background:var(--glass);backdrop-filter:blur(10px);text-align:center}
+.stat small{display:block;font-size:9px;letter-spacing:.18em;color:#a9c3d9}.stat b{font-size:20px;font-variant-numeric:tabular-nums}
+#center{position:fixed;inset:0;display:grid;place-items:center;padding:20px;pointer-events:none}
+.panel{pointer-events:auto;width:min(440px,92vw);padding:30px 26px;border:1px solid #8beeff55;border-radius:24px;background:linear-gradient(145deg,rgba(13,27,54,.94),rgba(13,18,39,.91));box-shadow:0 25px 90px #0009,0 0 45px #32cfff18;text-align:center}
+.eyebrow{font-size:10px;letter-spacing:.32em;color:var(--cyan);font-weight:800}
+h1{font-size:clamp(34px,8vw,54px);line-height:.95;margin:13px 0 12px;letter-spacing:-.055em}
+.panel p{color:#b8c9dc;line-height:1.55;font-size:14px;margin:0 auto 22px;max-width:340px}
+button{border:0;border-radius:13px;padding:14px 24px;background:linear-gradient(100deg,#56e8f5,#6c9cff);color:#071326;font-weight:900;letter-spacing:.12em;font-size:12px;cursor:pointer;box-shadow:0 8px 25px #36cfff35}
+button:active{transform:translateY(1px) scale(.99)}
+.hint{font-size:11px!important;color:#8fa8c2!important;margin:17px 0 0!important}
+#toast{position:fixed;left:50%;top:20%;transform:translate(-50%,-10px);opacity:0;padding:9px 15px;border-radius:20px;background:#06162bd9;border:1px solid #67f2ff66;color:#bffaff;font-size:12px;letter-spacing:.12em;transition:.2s;pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#touch{position:fixed;bottom:20px;left:0;right:0;display:flex;justify-content:space-between;padding:0 20px;pointer-events:none}
+.pad{display:flex;gap:9px}.pad button{pointer-events:auto;width:54px;height:54px;padding:0;border-radius:17px;background:#08172ca8;border:1px solid #8cefff66;color:white;font-size:22px;backdrop-filter:blur(8px);box-shadow:none}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#10182b;z-index:5;color:#a9f7ff;letter-spacing:.2em;font-size:12px}
+#loading.hide{display:none}
+@media(min-width:800px){#touch{opacity:.45} .pad button{width:46px;height:46px}}
+</style>
+</head>
+<body>
+<div id="loading">LOADING RAEON RUN…</div>
+<div id="hud">
+  <div><div class="brand">RAEON <span style="color:#fff">/ RUN</span></div></div>
+  <div class="scorebox">
+    <div class="stat"><small>DISTANCE</small><b id="distance">0</b></div>
+    <div class="stat"><small>COINS</small><b id="coins">0</b></div>
+    <div class="stat"><small>BEST</small><b id="best">0</b></div>
+  </div>
+</div>
+<div id="center">
+  <div class="panel" id="startPanel">
+    <div class="eyebrow">ENDLESS RUNNER</div>
+    <h1>RUN<br><span style="color:#67f2ff">BEYOND.</span></h1>
+    <p>Dodge the barriers, collect energy orbs, and see how far Raeon can run.</p>
+    <button id="startBtn">START RUN</button>
+    <p class="hint">A / D or ← / → to switch lanes · SPACE / ↑ to jump<br>On mobile: swipe or use the arrows</p>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="touch">
+  <div class="pad"><button id="leftBtn" aria-label="Move left">‹</button><button id="rightBtn" aria-label="Move right">›</button></div>
+  <div class="pad"><button id="jumpBtn" aria-label="Jump">↑</button></div>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $=id=>document.getElementById(id);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x111b32);
+scene.fog=new THREE.Fog(0x111b32,24,105);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,180);
+camera.position.set(0,4.3,8.8);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-power'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9edcff,0x20223c,2.0));
+const key=new THREE.DirectionalLight(0xffe1ca,2.5);key.position.set(-4,9,5);scene.add(key);
+const rim=new THREE.PointLight(0x27dfff,24,30);rim.position.set(3,4,-8);scene.add(rim);
+
+const mat=(color,roughness=.7,metalness=.05)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const floorMat=mat(0x18243b,.95), laneMat=new THREE.MeshBasicMaterial({color:0x3c718f});
+const road=new THREE.Mesh(new THREE.PlaneGeometry(11,180),floorMat);road.rotation.x=-Math.PI/2;road.position.set(0,-.08,-55);scene.add(road);
+const grid=new THREE.GridHelper(180,60,0x2a8aa4,0x263c58);grid.position.set(0,-.055,-55);scene.add(grid);
+for(let x of [-1.85,1.85]){const line=new THREE.Mesh(new THREE.BoxGeometry(.025,.012,180),laneMat);line.position.set(x,-.045,-55);scene.add(line)}
+// Distant skyline: reused low-poly blocks, no textures or network calls.
+const cityMat=[mat(0x202e49),mat(0x263a59),mat(0x1b2942)];
+for(let side of [-1,1]) for(let i=0;i<22;i++){
+ const h=2+Math.random()*9,w=1+Math.random()*2;
+ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,1+Math.random()*2),cityMat[i%3]);
+ b.position.set(side*(7+Math.random()*8),h/2-0.1,-i*5-5);scene.add(b);
+}
+const glowMat=new THREE.MeshBasicMaterial({color:0x35d9ff});
+for(let z=-8;z>-105;z-=10){for(let x of [-5.2,5.2]){const p=new THREE.Mesh(new THREE.BoxGeometry(.08,.08,.08),glowMat);p.position.set(x,.15,z);scene.add(p)}}
+
+let playerRoot=new THREE.Group();scene.add(playerRoot);
+let playerModel=null, modelReady=false;
+const loader=new GLTFLoader();
+loader.load('./raeon.glb',g=>{
+ playerModel=g.scene;
+ const box=new THREE.Box3().setFromObject(playerModel), size=box.getSize(new THREE.Vector3());
+ const maxDim=Math.max(size.x,size.y,size.z);
+ playerModel.scale.setScalar(2.05/maxDim);
+ const scaledBox=new THREE.Box3().setFromObject(playerModel);
+ playerModel.position.y-=scaledBox.min.y;
+ playerRoot.add(playerModel);
+ modelReady=true;
+ $('loading').classList.add('hide');
+},undefined,err=>{
+ console.error(err);$('loading').textContent='Could not load raeon.glb — keep it beside index.html';
+});
+
+const lanes=[-2.5,0,2.5];
+let lane=1, state='ready', speed=17, distance=0, coinCount=0, best=Number(localStorage.getItem('raeonBest')||0);
+$('best').textContent=best;
+let jumpY=0,jumpV=0,runClock=0,elapsed=0;
+const obstacles=[], pickups=[], scenery=[];
+const obstacleGeo=new THREE.BoxGeometry(1.25,1.35,.9);
+const obstacleMat=mat(0x9b4262,.45,.25), obstacleGlow=new THREE.MeshBasicMaterial({color:0xff5d91});
+const coinGeo=new THREE.TorusGeometry(.36,.12,8,16), coinMat=new THREE.MeshStandardMaterial({color:0xffd76a,emissive:0x9c5700,emissiveIntensity:1.1,metalness:.65,roughness:.25});
+function addObstacle(z){
+ const group=new THREE.Group();const m=new THREE.Mesh(obstacleGeo,obstacleMat);m.position.y=.68;group.add(m);
+ const edge=new THREE.Mesh(new THREE.BoxGeometry(1.29,.07,.94),obstacleGlow);edge.position.y=1.31;group.add(edge);
+ group.position.set(lanes[Math.floor(Math.random()*3)],0,z);scene.add(group);obstacles.push(group);
+}
+function addCoin(z,l){
+ const c=new THREE.Mesh(coinGeo,coinMat);c.position.set(lanes[l],1.35,z);scene.add(c);pickups.push(c);
+}
+function spawnRow(z){
+ const blocked=Math.floor(Math.random()*3);
+ addObstacle(z);
+ obstacles[obstacles.length-1].position.x=lanes[blocked];
+ const coinLane=(blocked+1+Math.floor(Math.random()*2))%3;
+ for(let j=0;j<3;j++)addCoin(z-3-j*1.8,coinLane);
+}
+let spawnZ=-28;
+function resetWorld(){
+ for(const o of obstacles)scene.remove(o);obstacles.length=0;
+ for(const c of pickups)scene.remove(c);pickups.length=0;
+ lane=1;playerRoot.position.set(0,0,1);jumpY=0;jumpV=0;speed=17;distance=0;coinCount=0;elapsed=0;spawnZ=-28;
+ while(spawnZ>-115){spawnRow(spawnZ);spawnZ-=18+Math.random()*8}
+ updateHud();
+}
+function updateHud(){$('distance').textContent=Math.floor(distance);$('coins').textContent=coinCount}
+function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),700)}
+function start(){resetWorld();state='playing';$('center').style.display='none';}
+function end(){
+ state='over';best=Math.max(best,Math.floor(distance));localStorage.setItem('raeonBest',best);$('best').textContent=best;
+ $('center').style.display='grid';
+ $('startPanel').innerHTML=`<div class="eyebrow">RUN COMPLETE</div><h1>${Math.floor(distance)}<br><span style="color:#67f2ff">METERS</span></h1><p>You collected ${coinCount} energy orbs. Ready for another run?</p><button id="restartBtn">RUN AGAIN</button><p class="hint">Keep moving. Find the gaps. Beat your best.</p>`;
+ $('restartBtn').addEventListener('click',start);
+}
+function move(d){if(state!=='playing')return;lane=THREE.MathUtils.clamp(lane+d,0,2)}
+function jump(){if(state!=='playing'||jumpY>0.02)return;jumpV=8.5}
+$('startBtn').addEventListener('click',start);
+$('leftBtn').addEventListener('click',()=>move(-1));$('rightBtn').addEventListener('click',()=>move(1));$('jumpBtn').addEventListener('click',jump);
+addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key)){e.preventDefault();move(-1)}if(['ArrowRight','d','D'].includes(e.key)){e.preventDefault();move(1)}if(['ArrowUp',' ','w','W'].includes(e.key)){e.preventDefault();jump()}if(e.key==='Enter'&&state!=='playing')start()});
+let touchX=0,touchY=0;
+addEventListener('touchstart',e=>{touchX=e.changedTouches[0].clientX;touchY=e.changedTouches[0].clientY},{passive:true});
+addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-touchX,dy=e.changedTouches[0].clientY-touchY;if(Math.abs(dx)>24||Math.abs(dy)>24){if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:-1);else if(dy<0)jump()}},{passive:true});
+
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ if(state==='playing'){
+  elapsed+=dt;speed=Math.min(29,17+elapsed*.28);distance+=speed*dt*.72;runClock+=dt*speed;
+  playerRoot.position.x=THREE.MathUtils.damp(playerRoot.position.x,lanes[lane],12,dt);
+  jumpV-=22*dt;jumpY=Math.max(0,jumpY+jumpV*dt);if(jumpY===0)jumpV=0;
+  playerRoot.position.y=jumpY;
+  if(playerModel){playerModel.rotation.z=Math.sin(runClock*.35)*.025;playerModel.position.y=Math.abs(Math.sin(runClock*.8))*.035}
+  for(const o of obstacles){o.position.z+=speed*dt;if(o.position.z>1.0&&o.position.z<2.2&&Math.abs(o.position.x-playerRoot.position.x)<.85&&jumpY<.75){end();break}}
+  for(let i=obstacles.length-1;i>=0;i--)if(obstacles[i].position.z>12){scene.remove(obstacles[i]);obstacles.splice(i,1)}
+  for(const c of pickups){c.position.z+=speed*dt;c.rotation.y+=dt*3.5;if(c.position.z>-.1&&c.position.z<1.5&&Math.abs(c.position.x-playerRoot.position.x)<.8&&Math.abs(c.position.y-(1.35+jumpY))<1.2){coinCount++;c.position.z=20;toast('+1 ORB')}}
+  for(let i=pickups.length-1;i>=0;i--)if(pickups[i].position.z>12){scene.remove(pickups[i]);pickups.splice(i,1)}
+  if(spawnZ>-115){spawnZ-=speed*dt;if(spawnZ>-115&&spawnZ>-115+speed*dt)spawnRow(spawnZ)}
+  if(spawnZ>-115&&obstacles.length<8){spawnRow(spawnZ);spawnZ-=22}
+  updateHud();
+ }
+ camera.position.x=THREE.MathUtils.damp(camera.position.x,playerRoot.position.x*.28,3,dt);
+ camera.lookAt(playerRoot.position.x*.2,1.05,-5);
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5))});
+</script>
+</body>
+</html>
